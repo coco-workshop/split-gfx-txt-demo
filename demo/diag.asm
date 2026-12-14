@@ -11,7 +11,14 @@
 *   M4  as M2, then the LSB alone rewritten to 5: three periods
 *   M5  timer running (reload 20); in the line of an event, about
 *       31 cycles in, restart with 30: the next two periods
-* XRoar 1.13.1 (1987 GIME) gives 11, 21, 21, 21 6 6, 31 31.
+*   M6  the shared schedule, polled: ticks of 4 lines, 66 a "frame"
+*       (one period of 3), the LSB written as split.asm writes it, at
+*       the same tick and about the same point in the line; 256
+*       periods (nearly 4 frames) counted. Shown: how many were 3
+*       lines, 4 lines, and anything else, then the first odd one's
+*       length and its index (0-255)
+* XRoar 1.13.1 (1987 GIME) gives 11, 21, 21, 21 6 6, 31 31,
+* M6: 5 251 0 0 0 (the first two periods are 3 lines here).
 *************************************************************
 dgrun   lda     #$30
         sta     $FF93
@@ -113,10 +120,73 @@ dg5     sync                    to an event (read about 8 cycles after /HS)
         sta     dres+6
         lbsr    dgcnt
         sta     dres+7
+* M6
+        lbsr    dgstop
+        clr     m6n3
+        clr     m6n4
+        clr     m6no
+        clr     m6ol
+        clr     m6oi
+        ldd     #3              N = 4 lines (reload 3), restart from stopped
+        stb     $FF95
+        sta     $FF94
+        ldb     #2              P1 = 3 lines (reload 2) at the next reload,
+        stb     $FF95           as SsStart: the first event is the "split"
+        lda     #1
+        sta     m6c
+        lda     $FF93
+        clr     m6i
+        lbsr    dgcnt           to the first event (its length not counted)
+dg6     lbsr    dgcnt           A = lines in this period
+        cmpa    #3
+        bne     dg6a
+        inc     m6n3
+        bra     dg6c
+dg6a    cmpa    #4
+        bne     dg6b
+        inc     m6n4
+        bra     dg6c
+dg6b    inc     m6no
+        tst     m6ol
+        bne     dg6c
+        sta     m6ol
+        ldb     m6i
+        stb     m6oi
+dg6c    dec     m6c             the handler's schedule: at the event
+        bne     dg6d            ending the count, LSB = N
+        ldb     #3
+        stb     $FF95
+        lda     #66
+        sta     m6c
+        bra     dg6e
+dg6d    lda     m6c
+        cmpa    #1              one before: LSB = P1
+        bne     dg6e
+        ldb     #2
+        stb     $FF95
+dg6e    inc     m6i             256 periods
+        lbne    dg6
+        lda     m6n3
+        sta     dres+8
+        lda     m6n4
+        sta     dres+9
+        lda     m6no
+        sta     dres+10
+        lda     m6ol
+        sta     dres+11
+        lda     m6oi
+        sta     dres+12
         lbsr    dgstop
         clr     $FF93
         lda     $FF93
         rts
+m6c     rmb     1
+m6i     rmb     1
+m6n3    rmb     1
+m6n4    rmb     1
+m6no    rmb     1
+m6ol    rmb     1
+m6oi    rmb     1
 
 * dgstop: timer stopped, flags cleared, the next SYNC wakes on HBORD
 dgstop  clr     $FF95
@@ -144,12 +214,12 @@ dgc1    sync
 dgc9    deca
         rts
 
-dres    rmb     8
+dres    rmb     13
 
 dgshow  ldx     #dgt1
         lbsr    TxPuts
         ldu     #dres
-        ldb     #8
+        ldb     #13
 dgs1    pshs    b
         lda     #$20
         lbsr    TxPutc
@@ -158,12 +228,21 @@ dgs1    pshs    b
         lbsr    TxDec
         puls    b
         decb
+        cmpb    #5
+        bne     dgs2
+        pshs    b
+        ldx     #dgt3
+        lbsr    TxPuts
+        puls    b
+dgs2    tstb
         bne     dgs1
         lda     #13
         lbsr    TxPutc
         ldx     #dgt2
         lbra    TxPuts
-dgt1    fcc     "DIAG M1 M2 M3 M4abc M5ab:"
+dgt1    fcc     "DIAG M1-M5:"
         fcb     0
-dgt2    fcc     "XRoar gives:  11 21 21 21 6 6 31 31"
+dgt3    fcc     "  M6:"
+        fcb     0
+dgt2    fcc     "XRoar:       11 21 21 21 6 6 31 31  M6: 5 251 0 0 0"
         fcb     13,0
