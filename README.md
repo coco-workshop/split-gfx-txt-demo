@@ -125,8 +125,8 @@ for a visible glitch at close range (none seen in the photos), the 1986 GIME, ot
   by line).
 - The top border: `TOFF` = 62 from XRoar's model gave the right line on the GIME87 (`adj 00`), so the model agrees
   here, but it was not measured on its own.
-- A logic-analyser capture of the switch, as GRASTER2 in gime-data, would pin down when the GIME87 takes the
-  lines-per-row setting.
+- When within the line the GIME87 takes the lines-per-row setting (the mid-line write is about 36 cycles after
+  /HS; other positions not tried).
 
 ## Building
 
