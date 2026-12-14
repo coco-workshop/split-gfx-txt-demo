@@ -8,7 +8,7 @@ graphics to text and back again every frame. This costs about 0.4 % of the CPU.
 
 ![40 columns, XRoar 1987 GIME emulation](docs/xroar-gime87-40col.png)
 
-## Status: v0.1.0 (emulator only)
+## Status: v0.1.1
 
 | | |
 |---|---|
@@ -18,7 +18,8 @@ graphics to text and back again every frame. This costs about 0.4 % of the CPU.
 | CPU | 1.79 MHz, interrupts: one VBORD FIRQ and one timer FIRQ a frame; IRQ stays masked |
 | Status line | split adjust (`adj`, hex), frame count (hex), and `T87` / `T86` for the timer type the start-up check found |
 
-**Not yet run on a real CoCo 3.** Everything below comes from XRoar unless it says otherwise.
+Runs on a real CoCo 3 with a GIME87 (2026-12-14, see [Real hardware](#real-hardware-coco-3-with-gime87-2026-12-14)). Everything else
+below comes from XRoar unless it says otherwise.
 
 ## How it works
 
@@ -26,7 +27,8 @@ graphics to text and back again every frame. This costs about 0.4 % of the CPU.
 
 The GIME reads the screen start address ($FF9D/$FF9E) **once a frame**. gime-data measured this on a GIME87 (GSCR1),
 so the text cannot come from a separate address. Instead, the text rows sit **directly after the graphics lines** in
-memory. When the mode changes, the video address carries on into them:
+memory, and the video address carries on into them. On a GIME87 it only does so if the text mode goes in with 1 line
+per row (see the timer FIRQ below):
 
 | Physical | CPU | Contents |
 |---|---|---|
@@ -45,7 +47,13 @@ uses 8K blocks $30-$33 (present on a 128K machine), mapped at CPU $4000-$BFFF.
    - executes `SYNC`. HBORD is enabled in $FF92 but the CPU keeps IRQ masked, so HBORD only wakes the SYNC. That
      happens at the end of this line's picture;
    - does a single `STD $FF98`, which writes the text mode to $FF98 and $FF99 in the horizontal border, before the
-     next line starts.
+     next line starts. The text mode goes in with **1 line per row** (LPR 0);
+   - about 30 cycles later, in the middle of the first text line, writes $FF98 again with **8 lines per row**.
+
+   Why two steps: v0.1.0 wrote 8 lines per row at the switch. On a GIME87 the video address then did not move on
+   after the last graphics line, so the first text row showed that line's bytes (see Real hardware). Written with 1
+   line per row, the address moves on as in graphics; changing to 8 lines per row during that first text line keeps
+   it there for the rest of the row. XRoar moves the address on either way.
 
 Why this way:
 
@@ -80,11 +88,12 @@ more time than the border gives (not done).
 
 | Check | Result |
 |---|---|
-| Split line, 1987 GIME | The white marker (last graphics line) sits directly above the status row, with no garbage line between them. With `TOFF` 60 (2 lines early) the marker line is shown as text, and the switch lands where expected |
+| Split line, 1987 GIME | The white marker (last graphics line) sits directly above the status row, with no garbage line between them. With `TOFF` 60 (2 lines early) the marker line is shown as text, and the switch lands where expected. Checked with v0.1.0; v0.1.1 looks the same apart from the first row's height |
 | Stability | 12 screenshots per GIME type a fraction of a second apart: the split region is pixel-identical in all of them (frame counter excluded) |
 | 1986 GIME (`-vdg-type gime1986`) | Start-up check shows `T86`, and the split lands on the same line as on the 1987 GIME (same pixels) |
 | Video address carries on into the text | UP/DOWN show it: one line early, the marker line's bytes appear as a text row (rows of `0` glyphs) and the status row moves down by that much |
-| CPU cost of the split | 9-11 idle-loop passes of 13 cycles a frame: **about 123 cycles a frame (0.4 % of 29,870)**. Same 63 frames with and without the timer FIRQ (`-DMEASURE`, `-DMEASURE -DNOSPLIT`), read through XRoar's GDB target |
+| CPU cost of the split | v0.1.0: 9-11 idle-loop passes of 13 cycles a frame: **about 123 cycles a frame (0.4 % of 29,870)**. Same 63 frames with and without the timer FIRQ (`-DMEASURE`, `-DMEASURE -DNOSPLIT`), read through XRoar's GDB target. v0.1.1 adds the mid-line write, 29 cycles by count (not re-measured) |
+| First text row height (v0.1.1) | **9 lines in XRoar** (the status bar is one line taller than a text row; visible in the screenshots). The GIME87 shows 8 (see Real hardware): XRoar's line counter does not follow the GIME87 here |
 | Split heights | SPLIT 72, 96, 128, 160 and 184 checked by screenshot. The assembler rejects values that aren't a multiple of 8 or fall outside 16-184 |
 | Keys, 40/80, console | Typing, backspace, scrolling, CLEAR and F1 checked with key presses held for 50 ms |
 | Disk | `LOADM"SPLIT":EXEC` from `SPLIT.DSK` runs it |
@@ -96,25 +105,28 @@ modes has 23 lines from VBORD to /FS, 7 lines of sync and blanking, then a 34-li
 start 64 lines after the VBORD line, and the switch is written 2 lines before it. gime-data measured the 23 lines
 from VBORD to /FS on a GIME87. **The top border on real hardware has not been measured.**
 
-## To check on a real CoCo 3
+## Real hardware (CoCo 3 with GIME87, 2026-12-14)
 
-1. Run `SPLIT.DSK`. If the split is right, a **thin white line sits directly on top of the blue status bar**, and the
-   status bar reads `SPLIT v0.1 ...` with `adj 00`.
-2. If it isn't:
-   - split too early: the white line shows as a text row of cyan `0` characters;
-   - split too late: there's a line of coloured dashes, and the status bar is replaced by a console row.
+Daniel Spears' CoCo 3 with its original GIME87, through his monitor; photos and a short video, read by eye (the
+photos are not kept here). Status line `T87`, `adj 00` in every run.
 
-   Use UP/DOWN until it is right, and note the `adj` value (hex; FF = -1). That is the correction to `TOFF`.
-3. Untested points the hardware will settle:
-   - whether the GIME87's video address carries on through the graphics-to-text switch as it does in XRoar;
-   - whether the first text row starts on its first character line. The text row line counter at the switch is
-     not measured; XRoar restarts it on every graphics line;
-   - the top border;
-   - whether a mid-line mode change causes a visible glitch on the switch line. The writes land in the border in
-     XRoar's model.
-   - The 1986 GIME's other timing differences beyond the timer (XRoar only).
+| Program | What the screen showed |
+|---|---|
+| v0.1.0 (`ONESTEP` build: 8 lines per row at the switch) | All 16 colour bands and the white marker line as graphics, then **a text row made of the marker line's bytes** ($99: blinking `0` characters on a near-black background), then the status bar, then 7 console rows: the last row is pushed below the picture. So the switch came on the right line, but the video address did not move on after the last graphics line |
+| v0.1.1 (1 line per row at the switch, 8 mid-line) | Marker line directly on top of the status bar; no extra row. **Status bar 8 lines tall**: from the 80-column photo, the status text starts 115 photo pixels above the first console row's text, and the console rows are 113 apart (one line is about 14), so within about a fifth of a line of a normal row |
 
-   Captures of the switch (as GRASTER2 in gime-data) would be measurements worth adding to coco-workshop/gime-data.
+Not covered yet: 40 columns and all 8 console rows filled on hardware (not photographed), the mid-line $FF98 write
+for a visible glitch at close range (none seen in the photos), the 1986 GIME, other split heights.
+
+## Still to check
+
+- The 1986 GIME on hardware (XRoar only so far).
+- Whether the first text row starts on its first character line (it looked complete in the photos; not checked line
+  by line).
+- The top border: `TOFF` = 62 from XRoar's model gave the right line on the GIME87 (`adj 00`), so the model agrees
+  here, but it was not measured on its own.
+- A logic-analyser capture of the switch, as GRASTER2 in gime-data, would pin down when the GIME87 takes the
+  lines-per-row setting.
 
 ## Building
 
@@ -130,6 +142,7 @@ sh build.sh                 # -> build/SPLIT.BIN, build/SPLIT.DSK, build/split.l
 | `-DTOFF=n` | timer offset (default 62, see above) |
 | `-DMEASURE` | idle-loop count per frame: 64 frames logged at `ilogb` (read with the devenv `xrmem.py`) |
 | `-DMEASURE -DNOSPLIT` | the same without the timer FIRQ, for the cost comparison |
+| `-DONESTEP` | v0.1.0's switch (8 lines per row at once), for comparison: shows the extra row on a GIME87 |
 
 `src/gen_sprite.py` writes `src/sprite.inc` (the ball: 16 x 16 pixels, data and mask). `tools/mkdsk.py` makes the
 RS-DOS disk image. The emulator setup used for testing (lwtools and XRoar on a virtual display, memory reads over

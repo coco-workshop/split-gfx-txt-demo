@@ -11,15 +11,17 @@
 * How the split works (see README "How it works"):
 * - The GIME reads the screen start ($FF9D/$FF9E) once a frame
 *   (gime-data GSCR1), so the text rows live directly after the
-*   graphics lines in memory and the video address simply carries
-*   on into them.
+*   graphics lines in memory and the video address carries on into
+*   them - on a GIME87 only if the text mode goes in with 1 line per
+*   row (see TXTLPR and firq; measured 2026-12-14).
 * - VBORD on FIRQ, once a frame: graphics mode back on, and the
 *   GIME timer (line clock, ticks on /HS falls) restarted.
 * - Timer FIRQ, once a frame, at the /HS fall of the line before
 *   the split: clear the HBORD flag, SYNC on HBORD (enabled in
 *   $FF92, CPU IRQ always masked: it only wakes the SYNC), then one
-*   STD writes the text mode to $FF98/$FF99 in the horizontal
-*   border before the first text line.
+*   STD writes the text mode (1 line per row) to $FF98/$FF99 in the
+*   horizontal border before the first text line; 8 lines per row
+*   follows in the middle of that line.
 * - The timer counts n+1 lines on the 1987 GIME and n+2 on the
 *   1986 GIME (gime-data; XRoar). CALIB measures it at start-up.
 * - Main code must not use instructions longer than about 20 CPU
@@ -704,7 +706,7 @@ keyshf  fcc     "@abcdefg"
         fcc     "()*+<=>?"
         fcb     13,0,0,0,0,0,0,0
 
-stxt80  fcc     " SPLIT v0.1  320x"
+stxt80  fcc     " SPLIT v0.1.1 320x"
         fcb     '0+SPLIT/100,'0+(SPLIT/10)%10,'0+SPLIT%10
         fcc     "x16 + 80 col  F1 40/80  CLEAR  UP/DN adj "
         fcb     0
