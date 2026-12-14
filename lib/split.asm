@@ -76,12 +76,18 @@ SS_GMODE equ    $80             $FF98: graphics, 1 line per row
 
 SS_TROWS equ    (SS_LINES-SS_SPLIT)/8  text rows
 SS_GFX  equ     (SS_GMODE*256)+SS_LPF+SS_GRES  $FF98/$FF99 graphics
-        ifeq    SS_COLS-80
-SS_TXM  equ     $0000+SS_LPF+$15        text, 1 line per row, 80 col, attr
-        else
-SS_TXM  equ     $0000+SS_LPF+$05        text, 1 line per row, 40 col, attr
-        endc
 SS_TLPR equ     $03                     $FF98: text, 8 lines per row
+* At the split the text goes in as 80 columns with 1 line per row,
+* whatever SS_COLS: on a GIME87 the step to the next row at the
+* switch takes the row length of the mode just written (40 columns:
+* 80 bytes, half a graphics line). Mid-line in the first text line,
+* one STD writes 8 lines per row ($FF98) and the real width ($FF99).
+SS_TXM  equ     $0000+SS_LPF+$15        text, 1 line per row, 80 col, attr
+        ifeq    SS_COLS-80
+SS_TXF  equ     (SS_TLPR*256)+SS_LPF+$15  then: 8 lines per row, 80 col
+        else
+SS_TXF  equ     (SS_TLPR*256)+SS_LPF+$05  then: 8 lines per row, 40 col
+        endc
 SS_D    equ     SS_SPLIT+SS_TOFF+1      lines from the VBORD line's /HS
 *                                       fall to the last graphics line's
 
@@ -241,10 +247,12 @@ sss1    sync
 *    land before the next picture line (about 68 cycles after /HS).
 * 2. SYNC to HBORD; one STD: text with 1 line per row.
 * 3. Clear HBORD and turn it off again.
-* 4. About 38 cycles into the first text line: 8 lines per row. (On
-*    a GIME87, writing 8 lines per row at the switch makes the first
-*    text row show the last graphics line again: the address does not
-*    move on. Measured 2026-12-14.)
+* 4. About 40 cycles into the first text line: 8 lines per row and
+*    the real width, in one STD. (On a GIME87, writing 8 lines per row
+*    at the switch makes the first text row show the last graphics
+*    line again: the address does not move on; and with 40 columns
+*    written at the switch, the first row starts half way through the
+*    last graphics line. Seen on hardware 2026-12-14.)
 * VBORD: graphics again for the next frame (any time in the border).
 *************************************************************
 ss_firq pshs    d               7
@@ -267,14 +275,39 @@ ssf_sp  lda     #$38            2  HBORD on (with timer, VBORD)
         ldd     #SS_TXM
         sync
         std     $FF98           text, 1 line per row, from the next line
-        lda     $FF93           5  clear HBORD        (+8 after /HS)
-        lda     #$28            2
-        sta     $FF93           5  HBORD off           (+15)
-        ldb     #3              2  wait 15
-ssf_d   decb                    2
-        bne     ssf_d           3                      (+32)
-        lda     #SS_TLPR        2
-        sta     $FF98           5  8 lines per row     (+39)
+*                                  (ends about 3 cycles after /HS)
+        ifndef  SS_TXW
+SS_TXW  equ     28              padding before the next write, in cycles
+        endc
+        ifeq    SS_TXW-8
+        nop
+        nop
+        nop
+        nop
+        endc
+        ifeq    SS_TXW-16
+        ldb     #2              2 + 10
+        decb
+        bne     *-1
+        nop
+        nop
+        endc
+        ifeq    SS_TXW-28
+        ldb     #4              2 + 20
+        decb
+        bne     *-1
+        nop
+        nop
+        nop
+        endc
+        ifne    SS_TXW*(SS_TXW-8)*(SS_TXW-16)*(SS_TXW-28)
+        error   "SS_TXW must be 0, 8, 16 or 28"
+        endc
+        ldd     #SS_TXF         3
+        std     $FF98           6  8 lines per row, width: 12 + SS_TXW
+        lda     $FF93           clear HBORD
+        lda     #$28
+        sta     $FF93           HBORD off
         ifne    SS_TICK
         ldb     ss_r            later periods: N (LSB alone)
         stb     $FF95
