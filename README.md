@@ -9,6 +9,8 @@ console), and a demo program that uses them.
 
 ![40 columns, XRoar 1987 GIME emulation](docs/xroar-gime87-40col.png)
 
+![Shared timer (SPLITS): the status line ends with the ticks in the last frame](docs/xroar-gime87-shared.png)
+
 ## Status: v0.2.0
 
 | | |
