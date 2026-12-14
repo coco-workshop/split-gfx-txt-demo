@@ -47,8 +47,17 @@ TXT     equ     SCR+GBYTES      text rows follow the graphics lines
 VOFF    equ     SCRBLK*$400     screen start for $FF9D/$FF9E (physical / 8)
 
 GFXMODE equ     $803E           $FF98 graphics LPR 1 / $FF99 200 lines, 160 B, 16 col
+* At the split the text mode goes in with 1 line per row (LPR 0), so the
+* GIME87 still moves the video address on after the last graphics line;
+* LPR 8 follows in the middle of the first text line (see firq).
+        ifdef   ONESTEP         v0.1.0 behaviour, for comparison: LPR 8 at once
 TXT80   equ     $0335           $FF98 text LPR 8 / $FF99 200 lines, 80 col, attributes
 TXT40   equ     $0325           same, 40 columns
+        else
+TXT80   equ     $0035           $FF98 text LPR 1 / $FF99 200 lines, 80 col, attributes
+TXT40   equ     $0025           same, 40 columns
+        endc
+TXTLPR  equ     $03             $FF98 text, LPR 8: written mid-line after the switch
 
 ATTR    equ     $08             console: fg palette 9 (white), bg 0 (black)
 ATTRST  equ     $12             status line: fg palette 10 (yellow), bg 2 (blue)
@@ -208,7 +217,18 @@ firq    sta     fsave           5
         ldd     txtmode
         sync                    wake on this line's HBORD (end of its picture)
         std     $FF98           text from the next line on (writes in the border)
-        lda     $FF92           clear HBORD (/IRQ released)
+        lda     $FF92           5  clear HBORD (/IRQ released)
+        ifndef  ONESTEP
+* About 30 cycles after the STD, i.e. in the middle of the first text
+* line's picture (it runs from about 11 to 51 cycles after /HS; the STD
+* ends about 2 cycles after /HS): 8 lines per row from here on. The
+* address has already moved on into the text by now.
+        ldb     #4              2
+mdel    decb                    2  4 x 5 = 20
+        bne     mdel            3
+        lda     #TXTLPR         2
+        sta     $FF98           5  lands about 36 cycles after /HS
+        endc
         lda     fsave
         ldb     fsave+1
         rti
