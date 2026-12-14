@@ -224,6 +224,11 @@ sss1    sync
         lda     ss_st+2
         sta     ss_cnt
         endc
+        ifdef   SS_T_HB92       (test build: HBORD always on in $FF92)
+        lda     #$10
+        sta     $FF92
+        lda     $FF92
+        endc
         lda     #$28            timer + VBORD -> /FIRQ
         sta     $FF93
         puls    d,pc
@@ -257,6 +262,18 @@ ss_firq pshs    d               7
         dec     ss_cnt          7
         bne     ssf_hk          3
         endc
+        ifdef   SS_T_HB92       (test build: v0.1's way, HBORD in $FF92)
+        lda     $FF92           clear the HBORD flag from the line before
+        pshs    b
+        ldd     #SS_TXM
+        sync
+        std     $FF98
+        lda     $FF92
+        nop
+        nop
+        nop
+        nop
+        else
         lda     #$38            2  HBORD on (with timer, VBORD)
         sta     $FF93           5
         pshs    b               (keep the flags for the VBORD test)
@@ -266,9 +283,21 @@ ss_firq pshs    d               7
         lda     $FF93           5  clear HBORD        (+8 after /HS)
         lda     #$28            2
         sta     $FF93           5  HBORD off           (+15)
+        endc
+        ifdef   SS_T_VBRST      (test build: restart at VBORD, as v0.1)
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        else
         ldd     ss_sp           6  restart: LSB, then MSB
         stb     $FF95           5
         sta     $FF94           5                      (+31)
+        endc
         lda     #SS_TLPR        2
         sta     $FF98           5  8 lines per row     (+38)
         ifne    SS_TICK
@@ -287,6 +316,11 @@ ssf_vb  bitb    #$08            VBORD?
         beq     ssf_x
         ldd     #SS_GFX         graphics for the next frame
         std     $FF98
+        ifdef   SS_T_VBRST
+        ldd     ss_st
+        stb     $FF95
+        sta     $FF94
+        endc
         ldd     ss_frame
         addd    #1
         std     ss_frame
