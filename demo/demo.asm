@@ -80,11 +80,17 @@ pal     lda     ,u+
         lbsr    drawbg
         lda     #$6C            INIT0: native, MMU, GIME IRQ, vectors in RAM
         lbsr    SsInit          (adds FIRQ, measures the timer)
+        ifdef   DIAG
+        lbsr    dgrun
+        endc
         lda     #CONA
         lbsr    TxAttr
         lbsr    newcon
         ldx     #hello
         lbsr    TxPuts
+        ifdef   DIAG
+        lbsr    dgshow
+        endc
         lda     #2
         sta     bx
         sta     by
@@ -442,6 +448,9 @@ ilogb   rmb     128
         endc
 
         include "sprite.inc"
+        ifdef   DIAG
+        include "diag.asm"
+        endc
         include "../lib/split.asm"
         include "../lib/text.asm"
 
