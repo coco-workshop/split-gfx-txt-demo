@@ -186,8 +186,9 @@ NAME=TEST sh build.sh -DSS_SPLIT=96  # one program with your settings
 | `SHARED` | shared timer: a tick every `SS_TICK` lines (default 4) plays a tone, toggled by SPACE; the status line shows the ticks in the last frame |
 | `SS_TICK=n` | tick length for `SHARED`, 3-255 |
 | `SS_TOFF=n` | timer offset (default 62, see below) |
-| `MEASURE` | idle count per frame, 64 frames logged at `ilogb` (read with XRoar's GDB target); leaves out the status line |
+| `MEASURE` | idle count per frame, 128 frames logged at `ilogb` (read with XRoar's GDB target) |
 | `MEASURE NOSPLIT` | the same without the split, for comparison |
+| `NOSTAT` | leave out the status line update |
 | `HOOKNOP` | shared build with an empty hook, for measuring the library alone |
 | `DIAG` | the timer measurements M1-M5 (see `demo/diag.asm`), shown in the console. In the release set as DIAG |
 

@@ -69,6 +69,7 @@ pal     lda     ,u+
         ldd     #SCRBLK*$400    screen start (physical / 8)
         std     $FF9D
 
+        lbsr    mkband
         lbsr    drawbg
         lda     #$6C            INIT0: native, MMU, GIME IRQ, vectors in RAM
         lbsr    SsInit          (adds FIRQ, measures the timer)
@@ -104,12 +105,15 @@ main    lda     ss_frame+1
 wfr     leax    1,x             idle passes: 13 cycles each
         cmpa    ss_frame+1
         beq     wfr
-        ldb     ilog            log 64 frames at ilogb
-        cmpb    #64
+        ldb     ilog            log 128 frames at ilogb
+        cmpb    #128
         bhs     ilx
+        clra
         lslb
+        rola
         ldu     #ilogb
-        stx     b,u
+        leau    d,u
+        stx     ,u
         inc     ilog
 ilx
         else
@@ -117,9 +121,9 @@ wfr     cmpa    ss_frame+1      once a frame
         beq     wfr
         endc
         lbsr    ball
-        ifndef  MEASURE
-        lbsr    status          (left out when measuring: keeps the loop
-        endc                    well inside a frame)
+        ifndef  NOSTAT
+        lbsr    status          (-DNOSTAT leaves it out, for measuring)
+        endc
         lbsr    kbd
         bra     main
 
@@ -133,11 +137,15 @@ newcon  lda     #1
 nc1     std     ,x++
         cmpx    #SS_TXT+SS_COLS*2
         bne     nc1
-        lbra    TxCurOn
+        lbsr    TxCurOn
+        lbra    stfull
 
 *************************************************************
 * status line (row 0), redrawn every frame
 *************************************************************
+* status line: stfull draws all of it (after a clear), status only the
+* numbers that change, from column stcol (cheap enough for every frame)
+stfull  clr     stcol
 status  lbsr    TxCurOff
         lda     tx_row          keep the console's cursor
         ldb     tx_col
@@ -148,8 +156,9 @@ status  lbsr    TxCurOff
         lda     #STATR
         lbsr    TxAttr
         clra
-        clrb
-        lbsr    TxAt
+        ldb     stcol
+        bne     sts3
+        lbsr    TxAt            the labels, once
         ldx     #sttxt
         lbsr    TxPuts
         ldx     #sttm
@@ -157,6 +166,10 @@ status  lbsr    TxCurOff
         beq     sts2
         ldx     #sttm6
 sts2    lbsr    TxPuts
+        ldb     tx_col
+        stb     stcol
+        clra
+sts3    lbsr    TxAt
         ldd     ss_frame
         lbsr    TxHex4
         ifdef   SHARED
@@ -166,7 +179,6 @@ sts2    lbsr    TxPuts
         ldb     tpf
         lbsr    TxDec           ticks in the last whole frame
         lda     #$20
-        lbsr    TxPutc
         lbsr    TxPutc
         endc
         lda     #CONA
@@ -225,24 +237,37 @@ dbx     sta     ,x+
         bne     dbl
         rts
 
-* bandb: A = colour byte for graphics line B (B kept)
-bandb   cmpb    #SS_SPLIT-1
-        bne     bb0
-        lda     #$99            white marker
-        rts
-bb0     pshs    b
-        lda     #SS_SPLIT/16
-        sta     tmp
-        clra
-bb1     subb    tmp
-        bcs     bb2
+* bandb: A = colour byte for graphics line B (B, X kept): a table, so
+* the cost doesn't depend on the line (it did, and slowed the ball)
+bandb   pshs    x
+        ldx     #bandtab
+        abx
+        lda     ,x
+        puls    x,pc
+
+* mkband: bandtab[line] = band colour byte; the last line white
+mkband  ldx     #bandtab
+        clra                    band
+        clrb                    lines left in the band
+mkb1    tstb
+        bne     mkb2
+        ldb     #SS_SPLIT/16    next band
         inca
-        bra     bb1
-bb2     anda    #15
+mkb2    pshs    a
+        deca
+        anda    #15
+        pshs    b
         ldb     #$11
         mul
-        tfr     b,a
-        puls    b,pc
+        stb     ,x+
+        puls    b
+        puls    a
+        decb
+        cmpx    #bandtab+SS_SPLIT
+        bne     mkb1
+        lda     #$99
+        sta     bandtab+SS_SPLIT-1
+        rts
 
 ball    lda     by              erase: each line back to its band
         ldb     #160
@@ -434,9 +459,11 @@ tmp     rmb     2
 keys    rmb     8
 okeys   rmb     8
 krow    rmb     1
+stcol   fcb     0
+bandtab rmb     SS_SPLIT
         ifdef   MEASURE
 ilog    fcb     0
-ilogb   rmb     128
+ilogb   rmb     256
         endc
 
         include "sprite.inc"

@@ -22,6 +22,9 @@
 - Console: `TxCls`, `TxWin`, `TxAt`, `TxAttr`, `TxPutc`, `TxPuts`, `TxHex2`, `TxHex4`, `TxDec`, `TxScroll`
   (16-bit copy), cursor on/off; one or two screen buffers.
 - Demo programs: SPLIT (80 columns), SPLIT40, SPLITS (shared timer, a tone through the DAC, ticks per frame shown).
+  The band colours come from a table and the status line rewrites only its numbers each frame: the ball slowed
+  near the bottom of the graphics area (seen on hardware) because the main loop no longer fitted in a frame.
+  Measured in XRoar over a full sweep: at least 20,865 cycles spare a frame (owned), 9,763 (shared, 4-line tick).
 - Checked in XRoar 1.13.1 (1987 and 1986 GIME): split line for owned and shared builds at several settings; cost
   (owned 170 cycles a frame; shared, 4-line tick, about 96 cycles a tick); tick timing from the recorded tone; the
   disk. The current timer scheme not yet run on hardware.
