@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.2.0 (2026-12-14)
+
+- Repository renamed split-gfx-txt-demo; the split is now reusable source: `lib/split.asm` (the split) and
+  `lib/text.asm` (a text console), included by the demo (`demo/demo.asm`).
+- All settings fixed when assembling: `SS_SPLIT`, `SS_COLS` (40 or 80), `SS_TICK`, `SS_TOFF`. 200 lines with
+  320 x 16-colour graphics only (the setup checked on hardware). The F1 40/80 switch and the UP/DOWN split adjust
+  are gone.
+- Timer owned (`SS_TICK` 0) or shared (a tick every `SS_TICK` lines calls `SS_HOOK`, e.g. for sound).
+- The library uses only $FF93 for its interrupts (HBORD is turned on just for the split), so programs keep $FF92
+  and the IRQ. The timer-type check uses only $FF93 too.
+- The timer is restarted at each split, after the HBORD SYNC, for the next frame (262 lines on); VBORD only puts
+  the graphics mode back. Restarting at VBORD (as v0.1 did) slipped a line in the shared mode when a tick landed
+  next to VBORD (XRoar, 1987 GIME, 4-line tick). `SsStart` anchors the first frame by polling VBORD.
+- Console: `TxCls`, `TxWin`, `TxAt`, `TxAttr`, `TxPutc`, `TxPuts`, `TxHex2`, `TxHex4`, `TxDec`, `TxScroll`
+  (16-bit copy), cursor on/off; one or two screen buffers.
+- Demo programs: SPLIT (80 columns), SPLIT40, SPLITS (shared timer, a tone through the DAC, ticks per frame shown).
+- Checked in XRoar 1.13.1 (1987 and 1986 GIME): split line for owned and shared builds at several settings; cost
+  (owned 166 cycles a frame; shared about 86 cycles a tick); tick timing from the recorded tone; the disk. Not yet
+  run on hardware.
+- Release files: `SPLIT.BIN`, `SPLIT40.BIN`, `SPLITS.BIN`, `SPLIT.DSK`.
+
 ## v0.1.1 (2026-12-14)
 
 - Fixed on the GIME87: the first text row showed the bytes of the last graphics line (a blinking row of `0`s from
