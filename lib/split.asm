@@ -303,8 +303,22 @@ SS_TXW  equ     28              padding before the next write, in cycles
         ifne    SS_TXW*(SS_TXW-8)*(SS_TXW-16)*(SS_TXW-28)
         error   "SS_TXW must be 0, 8, 16 or 28"
         endc
+        ifdef   SS_WEARLY       (test: the width alone first, LPR 8 later)
+        lda     #SS_TXF&255
+        sta     $FF99           5  the real width: SS_WEARLY cycles in
+        ldb     #4              2 + 20
+        decb
+        bne     *-1
+        nop
+        nop
+        nop
+        nop
+        lda     #SS_TLPR
+        sta     $FF98           8 lines per row, about 40 cycles in
+        else
         ldd     #SS_TXF         3
         std     $FF98           6  8 lines per row, width: 12 + SS_TXW
+        endc
         lda     $FF93           clear HBORD
         lda     #$28
         sta     $FF93           HBORD off
