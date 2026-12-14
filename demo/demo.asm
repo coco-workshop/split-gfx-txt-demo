@@ -37,17 +37,9 @@ BALLH   equ     16
 STATR   equ     $12             status line: yellow (palette 10) on blue (2)
 CONA    equ     $08             console: white (palette 9) on black (0)
 
-        ifdef   ORG2000         (test build: v0.1's load address)
-        org     $2000
-        else
         org     $0E00
-        endc
 start   orcc    #$50
-        ifdef   ORG2000
-        lds     #$1F00
-        else
         lds     #$0E00
-        endc
         lda     #$34            PIA0 interrupts off (they share /IRQ), DAC selected
         sta     $FF01
         sta     $FF03

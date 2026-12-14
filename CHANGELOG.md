@@ -10,16 +10,22 @@
 - Timer owned (`SS_TICK` 0) or shared (a tick every `SS_TICK` lines calls `SS_HOOK`, e.g. for sound).
 - The library uses only $FF93 for its interrupts (HBORD is turned on just for the split), so programs keep $FF92
   and the IRQ. The timer-type check uses only $FF93 too.
-- The timer is restarted at each split, after the HBORD SYNC, for the next frame (262 lines on); VBORD only puts
-  the graphics mode back. Restarting at VBORD (as v0.1 did) slipped a line in the shared mode when a tick landed
-  next to VBORD (XRoar, 1987 GIME, 4-line tick). `SsStart` anchors the first frame by polling VBORD.
+- The timer is restarted only once, from stopped, at a polled VBORD in `SsStart`; after that it reloads itself at
+  each event and only its low byte is rewritten. Owned: 263-line periods (one frame). Shared: `SS_TICK`-line ticks
+  and one shorter period a frame. VBORD only puts the graphics mode back.
+  - Restarting at each VBORD (as v0.1) slipped a line in the shared mode when a tick landed next to VBORD (XRoar,
+    1987 GIME, 4-line tick).
+  - Restarting at each split while the timer ran worked in XRoar but lost the split on a GIME87 (garbage in the
+    text area, flickering lines in SPLITS). Found with test builds B1-B4 on the hardware, each adding one change.
+- DIAG: timer measurements M1-M5 shown on screen. On the GIME87 M1-M4 gave the same as XRoar (restart from stopped,
+  low byte alone, n+1 count).
 - Console: `TxCls`, `TxWin`, `TxAt`, `TxAttr`, `TxPutc`, `TxPuts`, `TxHex2`, `TxHex4`, `TxDec`, `TxScroll`
   (16-bit copy), cursor on/off; one or two screen buffers.
 - Demo programs: SPLIT (80 columns), SPLIT40, SPLITS (shared timer, a tone through the DAC, ticks per frame shown).
 - Checked in XRoar 1.13.1 (1987 and 1986 GIME): split line for owned and shared builds at several settings; cost
-  (owned 166 cycles a frame; shared about 86 cycles a tick); tick timing from the recorded tone; the disk. Not yet
-  run on hardware.
-- Release files: `SPLIT.BIN`, `SPLIT40.BIN`, `SPLITS.BIN`, `SPLIT.DSK`.
+  (owned 170 cycles a frame; shared, 4-line tick, about 96 cycles a tick); tick timing from the recorded tone; the
+  disk. The current timer scheme not yet run on hardware.
+- Release files: `SPLIT.BIN`, `SPLIT40.BIN`, `SPLITS.BIN`, `DIAG.BIN`, `SPLIT.DSK`.
 
 ## v0.1.1 (2026-12-14)
 

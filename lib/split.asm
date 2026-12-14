@@ -146,65 +146,63 @@ ssc3    sta     ss_cald
 
 *************************************************************
 * SsSetRl (internal, from SsInit): the timer values.
-* Two restarts, each from a known point:
-* - start (SsStart, at VBORD): the first split comes D = SS_D lines
-*   on (the /HS fall that starts the last graphics line);
-* - every split (mid-line in the first text line, after the HBORD
-*   SYNC, so its timing doesn't depend on when the FIRQ began):
-*   the next comes 262 lines on (a frame is 263 lines, measured on
-*   a GIME87 in every mode; the restart is in the line after).
-* A period of p lines takes reload p - 1 - ss_cald.
-* Owned: one period, p. Shared: a first period P0 (so a tick lands
-* on the split line), then SS_TICK: P0 = ((p-1) mod N) + 1, raised
-* by N if under 3; the split is tick k = (p - P0) / N + 1.
+*
+* The timer is restarted once, from stopped, in SsStart (at VBORD).
+* After that it is never restarted: at each event it reloads itself
+* from $FF94/$FF95 and counts on, locked to the picture. The program
+* only rewrites the LSB, which is used from the next reload (a period
+* of p lines takes reload p - 1 - ss_cald). On the GIME87 tried:
+* restart from stopped, the LSB-alone write and the n+1 count all
+* measured (DIAG M1-M4, 2026-12-14).
+*
+* Owned: every period 263 lines (a frame, measured on a GIME87 in
+* every mode), so the event comes at the same line every frame. The
+* first period is D + 263 (D = SS_D, VBORD line to the split), so
+* its MSB (1) is the same as the later periods': only the LSB is
+* rewritten after the start.
+* Shared: periods P1, then N (SS_TICK) up to the split: k ticks a
+* frame, P1 + (k-1)N = 263, P1 = 263 mod N (raised by N if under 3).
+* The LSB for P1 is written at the tick before the split (so the
+* reload at the split takes it), the LSB for N at the split.
 *************************************************************
-SsSetRl pshs    d,x
-        ldd     #SS_D
-        ldx     #ss_st          start values
-        lbsr    ss_per
-        ldd     #262
-        ldx     #ss_sp          values after each split
-        lbsr    ss_per
-        ifne    SS_TICK
-        ldb     #SS_TICK-1      later periods' reload (LSB)
-        subb    ss_cald
-        stb     ss_nrl
-        endc
-        puls    d,x,pc
-
-* ss_per: D = lines to the split; X -> reload (2 bytes), ticks (1)
-ss_per
+SsSetRl pshs    d
         ifeq    SS_TICK
-        subd    #1
+        ldd     #SS_D+262       first period: D + 263
         subb    ss_cald
         sbca    #0
-        std     ,x
-        rts
+        std     ss_f
+        ldb     #(262&255)      later periods: 263 (MSB 1, as the first's)
+        subb    ss_cald
+        stb     ss_r
         else
-        pshs    d
-        subd    #1
-        clr     2,x
-ssp1    cmpd    #SS_TICK        (p-1) mod N, counting (p-1) div N
+        ldd     #SS_D-1         first period: D (MSB 0)
+        subb    ss_cald
+        sbca    #0
+        std     ss_f
+        ldb     #SS_TICK-1      N
+        subb    ss_cald
+        stb     ss_r
+        ldd     #263            P1 = 263 mod N, k = (263 - P1) / N + 1
+        clr     ss_k
+ssp1    cmpd    #SS_TICK
         blo     ssp2
         subd    #SS_TICK
-        inc     2,x
+        inc     ss_k
         bra     ssp1
-ssp2    addd    #1              P0
-        cmpd    #3
+ssp2    cmpb    #3
         bhs     ssp3
-        addd    #SS_TICK
-        dec     2,x
-ssp3    inc     2,x             ticks to the split, the split included
-        subd    #1
+        addb    #SS_TICK
+        dec     ss_k
+ssp3    decb                    P1 - 1 - cald
         subb    ss_cald
-        sbca    #0
-        std     ,x              first period's reload
-        puls    d,pc
+        stb     ss_p1
+        inc     ss_k
         endc
+        puls    d,pc
 
 *************************************************************
 * SsStart: waits for VBORD (polled, interrupts masked), starts the
-* timer for the first split, and turns the library's FIRQs on
+* timer (restart from stopped) and turns the library's FIRQs on
 * (timer, VBORD). Unmask FIRQ afterwards. Takes up to a frame.
 *************************************************************
 SsStart pshs    d
@@ -215,19 +213,17 @@ sss1    sync
         ldb     $FF93
         bitb    #$08
         beq     sss1
-        ldd     ss_st           restart in the VBORD line: LSB, then MSB
+        ldd     ss_f            restart in the VBORD line: LSB, then MSB
         stb     $FF95
         sta     $FF94
-        ifne    SS_TICK
-        ldb     ss_nrl
-        stb     $FF95           later periods (LSB only: no restart)
-        lda     ss_st+2
-        sta     ss_cnt
-        endc
-        ifdef   SS_T_HB92       (test build: HBORD always on in $FF92)
-        lda     #$10
-        sta     $FF92
-        lda     $FF92
+        ifeq    SS_TICK
+        ldb     ss_r            later periods (LSB alone: no restart)
+        stb     $FF95
+        else
+        ldb     ss_p1           the period after the first split
+        stb     $FF95
+        lda     #1
+        sta     ss_cnt          the first event is the split
         endc
         lda     #$28            timer + VBORD -> /FIRQ
         sta     $FF93
@@ -236,22 +232,19 @@ sss1    sync
 *************************************************************
 * The FIRQ. Stacks PC, CC; we save D.
 *
-* Split tick: the timer event comes at the /HS fall that starts the
-* last graphics line. Then:
+* Split: the timer event comes at the /HS fall that starts the last
+* graphics line. Then:
 * 1. HBORD on in $FF93. We are at least 34 cycles past /HS, inside
 *    this line's picture (it starts 11 cycles after /HS); HBORD
 *    comes at 51. If we are later than that, HBORD (a level in the
 *    border) fires at once, still in the border, so the writes still
 *    land before the next picture line (about 68 cycles after /HS).
-* 2. SYNC to HBORD; one STD: text with 1 line per row. It ends
-*    about 3 cycles after the next /HS (the first text line's).
+* 2. SYNC to HBORD; one STD: text with 1 line per row.
 * 3. Clear HBORD and turn it off again.
-* 4. Restart the timer for the next frame's split, about 30 cycles
-*    into the first text line: a known point, whenever the FIRQ began.
-* 5. About 37 cycles into that line: 8 lines per row. (On a GIME87,
-*    writing 8 lines per row at the switch makes the first text row
-*    show the last graphics line again: the address does not move
-*    on. Measured 2026-12-14.)
+* 4. About 38 cycles into the first text line: 8 lines per row. (On
+*    a GIME87, writing 8 lines per row at the switch makes the first
+*    text row show the last graphics line again: the address does not
+*    move on. Measured 2026-12-14.)
 * VBORD: graphics again for the next frame (any time in the border).
 *************************************************************
 ss_firq pshs    d               7
@@ -260,21 +253,15 @@ ss_firq pshs    d               7
         beq     ssf_vb          3
         ifne    SS_TICK
         dec     ss_cnt          7
-        bne     ssf_hk          3
+        beq     ssf_sp          3
+        lda     ss_cnt
+        cmpa    #1              the next event is the split: the reload
+        bne     ssf_hk          there must give P1
+        lda     ss_p1
+        sta     $FF95
+        bra     ssf_hk
         endc
-        ifdef   SS_T_HB92       (test build: v0.1's way, HBORD in $FF92)
-        lda     $FF92           clear the HBORD flag from the line before
-        pshs    b
-        ldd     #SS_TXM
-        sync
-        std     $FF98
-        lda     $FF92
-        nop
-        nop
-        nop
-        nop
-        else
-        lda     #$38            2  HBORD on (with timer, VBORD)
+ssf_sp  lda     #$38            2  HBORD on (with timer, VBORD)
         sta     $FF93           5
         pshs    b               (keep the flags for the VBORD test)
         ldd     #SS_TXM
@@ -283,27 +270,15 @@ ss_firq pshs    d               7
         lda     $FF93           5  clear HBORD        (+8 after /HS)
         lda     #$28            2
         sta     $FF93           5  HBORD off           (+15)
-        endc
-        ifdef   SS_T_VBRST      (test build: restart at VBORD, as v0.1)
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        else
-        ldd     ss_sp           6  restart: LSB, then MSB
-        stb     $FF95           5
-        sta     $FF94           5                      (+31)
-        endc
+        ldb     #3              2  wait 15
+ssf_d   decb                    2
+        bne     ssf_d           3                      (+32)
         lda     #SS_TLPR        2
-        sta     $FF98           5  8 lines per row     (+38)
+        sta     $FF98           5  8 lines per row     (+39)
         ifne    SS_TICK
-        ldb     ss_nrl          later periods (LSB only)
+        ldb     ss_r            later periods: N (LSB alone)
         stb     $FF95
-        lda     ss_sp+2
+        lda     ss_k
         sta     ss_cnt
         endc
         puls    b
@@ -316,11 +291,6 @@ ssf_vb  bitb    #$08            VBORD?
         beq     ssf_x
         ldd     #SS_GFX         graphics for the next frame
         std     $FF98
-        ifdef   SS_T_VBRST
-        ldd     ss_st
-        stb     $FF95
-        sta     $FF94
-        endc
         ldd     ss_frame
         addd    #1
         std     ss_frame
@@ -331,10 +301,11 @@ ssf_x   puls    d
 * variables
 *************************************************************
 ss_frame rmb    2
-ss_st   rmb     3               start: reload, ticks
-ss_sp   rmb     3               after each split: reload, ticks
+ss_f    rmb     2               first period's reload
+ss_r    rmb     1               later periods' reload LSB (owned 263, shared N)
 ss_cald rmb     1
         ifne    SS_TICK
-ss_cnt  rmb     1
-ss_nrl  rmb     1
+ss_cnt  rmb     1               ticks to the split
+ss_k    rmb     1               ticks a frame
+ss_p1   rmb     1               P1's reload LSB
         endc

@@ -9,7 +9,9 @@
 *   M2  restart (LSB, then MSB) about 31 cycles into a line, reload 20
 *   M3  the same, about 9 cycles into the line
 *   M4  as M2, then the LSB alone rewritten to 5: three periods
-* XRoar 1.13.1 (1987 GIME) gives 11, 21, 21, 21 6 6.
+*   M5  timer running (reload 20); in the line of an event, about
+*       31 cycles in, restart with 30: the next two periods
+* XRoar 1.13.1 (1987 GIME) gives 11, 21, 21, 21 6 6, 31 31.
 *************************************************************
 dgrun   lda     #$30
         sta     $FF93
@@ -85,6 +87,32 @@ dg1     sync                    to an event
         sta     dres+4
         lbsr    dgcnt
         sta     dres+5
+* M5
+        lbsr    dgstop
+        ldd     #20
+        stb     $FF95
+        sta     $FF94           running
+        lda     $FF93
+dg5     sync                    to an event (read about 8 cycles after /HS)
+        nop
+        nop
+        nop
+        ldb     $FF93
+        bitb    #$20
+        beq     dg5
+        ldd     #30             about 13 cycles after /HS here
+        stb     $FF95           +18
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop                     +30
+        sta     $FF94           about 35 cycles after /HS: restart
+        lbsr    dgcnt
+        sta     dres+6
+        lbsr    dgcnt
+        sta     dres+7
         lbsr    dgstop
         clr     $FF93
         lda     $FF93
@@ -116,12 +144,12 @@ dgc1    sync
 dgc9    deca
         rts
 
-dres    rmb     6
+dres    rmb     8
 
 dgshow  ldx     #dgt1
         lbsr    TxPuts
         ldu     #dres
-        ldb     #6
+        ldb     #8
 dgs1    pshs    b
         lda     #$20
         lbsr    TxPutc
@@ -135,7 +163,7 @@ dgs1    pshs    b
         lbsr    TxPutc
         ldx     #dgt2
         lbra    TxPuts
-dgt1    fcc     "DIAG M1 M2 M3 M4a M4b M4c:"
+dgt1    fcc     "DIAG M1 M2 M3 M4abc M5ab:"
         fcb     0
-dgt2    fcc     "XRoar gives:  11 21 21 21 6 6"
+dgt2    fcc     "XRoar gives:  11 21 21 21 6 6 31 31"
         fcb     13,0
