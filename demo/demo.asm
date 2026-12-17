@@ -1,28 +1,17 @@
 *************************************************************
-* split-gfx-txt-demo: the demo program: 16-colour graphics above, 40/80-column text below,
+* split-gfx-txt-demo: the demo program: 16-colour graphics above, 80-column text below,
 * using lib/split.asm and lib/text.asm.
 * Copyright (c) 2026 Daniel Spears. Licence: GPL-3.0-or-later
 *
-* Build settings (lwasm -D...): SS_SPLIT, SS_TOFF,
-* SHARED (shared timer: a 4-line tick plays a tone through the DAC
-* and the status line shows the ticks in the last frame).
+* Build settings (lwasm -D...): SS_SPLIT, SS_TOFF; MEASURE, NOSPLIT,
+* NOSTAT and DIAG for testing (see README).
 *
-* Keys: CLEAR clears the console, SPACE (shared build) tone on/off;
-* letters, digits, ENTER and LEFT (backspace) type into the console.
+* Keys: CLEAR clears the console; letters, digits, ENTER and LEFT
+* (backspace) type into the console.
 *************************************************************
 
         ifndef  SS_SPLIT
 SS_SPLIT equ    128
-        endc
-        ifdef   SHARED
-        ifndef  SS_TICK
-SS_TICK equ     4               a tick every 4 lines (GIME87: about 3,930 a second)
-        endc
-        ifdef   HOOKNOP
-SS_HOOK equ     hnop            measuring: an empty hook
-        else
-SS_HOOK equ     tone
-        endc
         endc
 
 SCRBLK  equ     $30             physical 8K blocks $30-$33 = $60000-$67FFF
@@ -37,13 +26,11 @@ CONA    equ     $08             console: white (palette 9) on black (0)
         org     $0E00
 start   orcc    #$50
         lds     #$0E00
-        lda     #$34            PIA0 interrupts off (they share /IRQ), DAC selected
+        lda     #$34            PIA0 interrupts off (they share /IRQ)
         sta     $FF01
         sta     $FF03
         lda     $FF00
         lda     $FF02
-        lda     #$3C            PIA1: sound on
-        sta     $FF23
         ldx     #$FFA0          MMU task 0: $38,$39, screen $30-$33, $3E,$3F
         ldu     #mmutab
 mmu     lda     ,u+
@@ -169,15 +156,6 @@ sts2    lbsr    TxPuts
 sts3    lbsr    TxAt
         ldd     ss_frame
         lbsr    TxHex4
-        ifdef   SHARED
-        ldx     #sttk
-        lbsr    TxPuts
-        clra
-        ldb     tpf
-        lbsr    TxDec           ticks in the last whole frame
-        lda     #$20
-        lbsr    TxPutc
-        endc
         lda     #CONA
         lbsr    TxAttr
         puls    a
@@ -187,37 +165,6 @@ sts3    lbsr    TxAt
         stb     tx_col
         lbra    TxCurOn
 
-*************************************************************
-* shared build: the tick hook (A, B free; keep the rest)
-*************************************************************
-        ifdef   SHARED
-tone    lda     ss_frame+1      count the ticks in each frame
-        cmpa    tframe
-        beq     tn1
-        sta     tframe
-        lda     tcnt
-        sta     tpf             the frame just ended
-        clr     tcnt
-tn1     inc     tcnt
-        tst     toneon
-        beq     tn9
-        dec     tonec           every 4 ticks (16 lines) flip the DAC:
-        bne     tn9             about 491 Hz on the GIME87
-        lda     #4
-        sta     tonec
-        lda     dacv
-        eora    #$40
-        sta     dacv
-        sta     $FF20
-tn9     rts
-hnop    rts
-tframe  fcb     0
-tcnt    fcb     0
-tpf     fcb     0
-toneon  fcb     1
-tonec   fcb     4
-dacv    fcb     $A0
-        endc
 
 *************************************************************
 * graphics: 16 bands, white marker on the last line, a ball
@@ -389,13 +336,6 @@ keyhit  cmpa    #6*8+1          CLEAR
         lda     #8
         lbra    TxPutc
 kh1
-        ifdef   SHARED
-        cmpa    #3*8+7          SPACE: tone on/off
-        bne     kh4
-        com     toneon
-        rts
-kh4
-        endc
         ldx     #keymap
         ldb     keys+7          SHIFT (row 6, column 7)
         andb    #$40
@@ -434,10 +374,6 @@ sttm    fcc     " T87 "
         fcb     0
 sttm6   fcc     " T86 "
         fcb     0
-        ifdef   SHARED
-sttk    fcc     " t"
-        fcb     0
-        endc
 hello   fcc     "Graphics above, text below."
         fcb     13
         fcc     "Type. LEFT deletes, CLEAR clears."

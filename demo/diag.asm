@@ -3,22 +3,25 @@
 * Copyright (c) 2026 Daniel Spears. Licence: GPL-3.0-or-later
 * Interrupts masked; $FF93 = timer + HBORD, polled through SYNC.
 * Each count is the number of lines from the line of the restart
-* to the timer event (an event at the /HS fall that starts line
-* L+m counts m). Reads of $FF93 come about 8 cycles after /HS.
+* to the timer event. Each SYNC wakes on an HBORD, about 12 cycles
+* before /HS (a line is about 114 cycles at 1.79 MHz); $FF93 is read
+* about 13 cycles after the wake, the same point in every line.
+* Restart points below are counted from the code, in cycles after
+* /HS, give or take 2 or 3 for the SYNC's wake.
 *   M1  free-running reload 10: lines in a period
-*   M2  restart (LSB, then MSB) about 31 cycles into a line, reload 20
-*   M3  the same, about 9 cycles into the line
+*   M2  restart (LSB, then MSB) about 25 cycles into a line, reload 20
+*   M3  the same, about 1 cycle into the line
 *   M4  as M2, then the LSB alone rewritten to 5: three periods
 *   M5  timer running (reload 20); in the line of an event, about
-*       31 cycles in, restart with 30: the next two periods
-*   M6  the shared schedule, polled: ticks of 4 lines, 66 a "frame"
-*       (one period of 3), the LSB written as split.asm writes it, at
-*       the same tick and about the same point in the line; 256
-*       periods (nearly 4 frames) counted. Shown: how many were 3
-*       lines, 4 lines, and anything else, then the first odd one's
-*       length and its index (0-255)
+*       26 cycles in, restart with 30: the next two periods
+*   M6  the schedule of the shared-timer mode tried before v0.2.0
+*       (now removed), polled: ticks of 4 lines, 66 a "frame" (one
+*       period of 3), the LSB rewritten at the same ticks; 256 periods
+*       counted. Shown: how many were 3 lines, 4 lines, and anything
+*       else, then the first odd one's length and its index (0-255)
 * XRoar 1.13.1 (1987 GIME) gives 11, 21, 21, 21 6 6, 31 31,
 * M6: 5 251 0 0 0 (the first two periods are 3 lines here).
+* On a GIME87 (2026-12-14): M1-M5 the same as XRoar.
 *************************************************************
 dgrun   lda     #$30
         sta     $FF93
@@ -41,7 +44,7 @@ dg1     sync                    to an event
         sta     dres
 * M2
         lbsr    dgstop
-        sync                    HBORD (about 6 cycles before /HS)
+        sync                    HBORD (about 12 cycles before /HS)
         ldd     #20
         stb     $FF95
         nop                     11 nops: 22 cycles
@@ -55,7 +58,7 @@ dg1     sync                    to an event
         nop
         nop
         nop
-        sta     $FF94           about 31 cycles after /HS
+        sta     $FF94           about 25 cycles after /HS
         lda     $FF93
         lbsr    dgcnt
         sta     dres+1
@@ -64,7 +67,7 @@ dg1     sync                    to an event
         sync
         ldd     #20
         stb     $FF95
-        sta     $FF94           about 9 cycles after /HS
+        sta     $FF94           about 1 cycle after /HS
         lda     $FF93
         lbsr    dgcnt
         sta     dres+2
@@ -100,22 +103,22 @@ dg1     sync                    to an event
         stb     $FF95
         sta     $FF94           running
         lda     $FF93
-dg5     sync                    to an event (read about 8 cycles after /HS)
+dg5     sync                    to an event (read about 1 cycle after /HS)
         nop
         nop
         nop
         ldb     $FF93
         bitb    #$20
         beq     dg5
-        ldd     #30             about 13 cycles after /HS here
-        stb     $FF95           +18
+        ldd     #30             about 4 cycles after /HS here
+        stb     $FF95           +9
         nop
         nop
         nop
         nop
         nop
-        nop                     +30
-        sta     $FF94           about 35 cycles after /HS: restart
+        nop                     +21
+        sta     $FF94           about 26 cycles after /HS: restart
         lbsr    dgcnt
         sta     dres+6
         lbsr    dgcnt
@@ -196,7 +199,7 @@ dgstop  clr     $FF95
         nop
         nop
         nop
-        lda     $FF93           clear it (8 cycles after /HS)
+        lda     $FF93           clear it (about 1 cycle after /HS)
         rts
 
 * dgcnt: A = lines to the next timer event (255 = none in 255)
