@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.1 (2026-12-17)
+
+- Docs: a 14-second video of the demo in XRoar ([docs/demo-xroar-gime87.mp4](docs/demo-xroar-gime87.mp4)), linked from the
+  README. No change to the code or the release files (rebuilt: the same bytes).
+
 ## v0.2.0 (2026-12-17)
 
 - Repository renamed split-gfx-txt-demo; the split is now reusable source: `lib/split.asm` (the split) and
@@ -29,7 +34,6 @@
   Measured in XRoar over a full sweep: at least 20,865 cycles spare a frame.
 - Checked in XRoar 1.13.1 (1987 and 1986 GIME, real ROMs): split line at several settings; cost 170 cycles a frame;
   the disk. On the GIME87: SPLIT right (2026-12-14 and 2026-12-17, the same split code as this release).
-- Docs: a short video of the demo (`docs/demo-xroar-gime87.mp4`).
 - Release files: `SPLIT.BIN`, `DIAG.BIN`, `SPLIT.DSK`.
 
 ## v0.1.1 (2026-12-14)

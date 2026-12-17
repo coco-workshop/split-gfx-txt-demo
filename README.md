@@ -10,7 +10,7 @@ console), and a demo program that uses them ([`demo/demo.asm`](demo/demo.asm)).
 A 14-second clip of it running: [docs/demo-xroar-gime87.mp4](docs/demo-xroar-gime87.mp4) (XRoar, 1987 GIME, recorded at 10 frames a
 second; on the machine the ball moves at 60).
 
-## Status: v0.2.0
+## Status: v0.2.1
 
 | | |
 |---|---|
