@@ -4,8 +4,8 @@
 
 - Repository renamed split-gfx-txt-demo; the split is now reusable source: `lib/split.asm` (the split) and
   `lib/text.asm` (a text console), included by the demo (`demo/demo.asm`).
-- All settings fixed when assembling: `SS_SPLIT`, `SS_COLS` (40 or 80), `SS_TICK`, `SS_TOFF`. 200 lines with
-  320 x 16-colour graphics only (the setup checked on hardware). The F1 40/80 switch and the UP/DOWN split adjust
+- All settings fixed when assembling: `SS_SPLIT`, `SS_TICK`, `SS_TOFF`. 200 lines with 320 x 16-colour graphics
+  and 80-column text only (the setup checked on hardware). The F1 40/80 switch and the UP/DOWN split adjust
   are gone.
 - Timer owned (`SS_TICK` 0) or shared (a tick every `SS_TICK` lines calls `SS_HOOK`, e.g. for sound).
 - The library uses only $FF93 for its interrupts (HBORD is turned on just for the split), so programs keep $FF92
@@ -21,14 +21,21 @@
   low byte alone, n+1 count).
 - Console: `TxCls`, `TxWin`, `TxAt`, `TxAttr`, `TxPutc`, `TxPuts`, `TxHex2`, `TxHex4`, `TxDec`, `TxScroll`
   (16-bit copy), cursor on/off; one or two screen buffers.
-- Demo programs: SPLIT (80 columns), SPLIT40, SPLITS (shared timer, a tone through the DAC, ticks per frame shown).
+- Demo programs: SPLIT, SPLITS (shared timer, a tone through the DAC, ticks per frame shown; built, not released:
+  wrong on a GIME87, see below).
   The band colours come from a table and the status line rewrites only its numbers each frame: the ball slowed
   near the bottom of the graphics area (seen on hardware) because the main loop no longer fitted in a frame.
   Measured in XRoar over a full sweep: at least 20,865 cycles spare a frame (owned), 9,763 (shared, 4-line tick).
 - Checked in XRoar 1.13.1 (1987 and 1986 GIME): split line for owned and shared builds at several settings; cost
   (owned 170 cycles a frame; shared, 4-line tick, about 96 cycles a tick); tick timing from the recorded tone; the
   disk. The current timer scheme not yet run on hardware.
-- Release files: `SPLIT.BIN`, `SPLIT40.BIN`, `SPLITS.BIN`, `DIAG.BIN`, `SPLIT.DSK`.
+- 40 columns dropped. On a GIME87 the step into the first text row takes the lines per row and the row length in
+  force between about 20 and 28 cycles into that line (test builds on hardware), so in 40 columns either the first
+  text row repeats half the last graphics line or its top pixel row is drawn at 80-column width. 8 lines per row
+  is written about 40 cycles into the first text line (right on the GIME87; at about 12 it wasn't).
+- On the GIME87: SPLIT right; SPLITS (shared timer) sometimes splits a tick early (a flickering row of `0`s), cause
+  not found yet. Why test build B4 failed is not known either.
+- Release files: `SPLIT.BIN`, `DIAG.BIN`, `SPLIT.DSK`.
 
 ## v0.1.1 (2026-12-14)
 

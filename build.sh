@@ -1,9 +1,9 @@
 #!/bin/sh
 # build.sh - build the demo programs with lwtools (lwasm).
-#   sh build.sh                 the release set: SPLIT (80 columns),
-#                               SPLIT40 (40 columns), SPLITS (shared timer,
-#                               a tone), DIAG (timer measurements), all on
-#                               SPLIT.DSK
+#   sh build.sh                 the release set: SPLIT (owned timer), DIAG
+#                               (timer measurements), on SPLIT.DSK; SPLITS
+#                               (shared timer, a tone) is built too but left
+#                               off the disk until it works on hardware
 #   NAME=X sh build.sh ARGS     one program, build/X.BIN (+ X.DSK), with
 #                               lwasm settings, e.g. -DSS_SPLIT=96
 #   LWASM  path to lwasm (default: lwasm on PATH, else the devenv build)
@@ -23,9 +23,8 @@ if [ -n "$NAME" ]; then
     ls -l build/$NAME.BIN
 else
     one SPLIT
-    one SPLIT40 -DSS_COLS=40
     one SPLITS -DSHARED
     one DIAG -DDIAG
-    python3 tools/mkdsk.py build/SPLIT.DSK build/SPLIT.BIN build/SPLIT40.BIN build/SPLITS.BIN build/DIAG.BIN
-    ls -l build/SPLIT.BIN build/SPLIT40.BIN build/SPLITS.BIN build/DIAG.BIN build/SPLIT.DSK
+    python3 tools/mkdsk.py build/SPLIT.DSK build/SPLIT.BIN build/DIAG.BIN
+    ls -l build/SPLIT.BIN build/SPLITS.BIN build/DIAG.BIN build/SPLIT.DSK
 fi

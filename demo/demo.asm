@@ -3,7 +3,7 @@
 * using lib/split.asm and lib/text.asm.
 * Copyright (c) 2026 Daniel Spears. Licence: GPL-3.0-or-later
 *
-* Build settings (lwasm -D...): SS_SPLIT, SS_COLS (40/80), SS_TOFF,
+* Build settings (lwasm -D...): SS_SPLIT, SS_TOFF,
 * SHARED (shared timer: a 4-line tick plays a tone through the DAC
 * and the status line shows the ticks in the last frame).
 *
@@ -13,9 +13,6 @@
 
         ifndef  SS_SPLIT
 SS_SPLIT equ    128
-        endc
-        ifndef  SS_COLS
-SS_COLS equ     80
         endc
         ifdef   SHARED
         ifndef  SS_TICK
@@ -135,7 +132,7 @@ newcon  lda     #1
         ldx     #SS_TXT         row 0 all status colour
         ldd     #$2000+STATR
 nc1     std     ,x++
-        cmpx    #SS_TXT+SS_COLS*2
+        cmpx    #SS_TXT+160
         bne     nc1
         lbsr    TxCurOn
         lbra    stfull
@@ -429,15 +426,10 @@ keyshf  fcc     "@abcdefg"
         fcb     '0,'!,'",'#,'$,'%,'&,$27
         fcc     "()*+<=>?"
         fcb     13,0,0,0,0,0,0,0
-        ifeq    SS_COLS-80
 sttxt   fcc     " split-gfx-txt-demo  320x"
         fcb     '0+SS_SPLIT/100,'0+(SS_SPLIT/10)%10,'0+SS_SPLIT%10
         fcc     "x16 + 80 col  CLEAR clears "
         fcb     0
-        else
-sttxt   fcc     " SPLIT 40 col "
-        fcb     0
-        endc
 sttm    fcc     " T87 "
         fcb     0
 sttm6   fcc     " T86 "
