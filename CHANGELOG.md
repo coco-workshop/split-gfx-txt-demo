@@ -33,7 +33,7 @@
   force between about 20 and 28 cycles into that line (test builds on hardware), so in 40 columns either the first
   text row repeats half the last graphics line or its top pixel row is drawn at 80-column width. 8 lines per row
   is written about 40 cycles into the first text line (right on the GIME87; at about 12 it wasn't).
-- On the GIME87: SPLIT right; SPLITS (shared timer) sometimes splits a tick early (a flickering row of `0`s), cause
+- On the GIME87: SPLIT right (the release build checked 2026-12-17); SPLITS (shared timer) sometimes splits a tick early (a flickering row of `0`s), cause
   not found yet. Why test build B4 failed is not known either.
 - Release files: `SPLIT.BIN`, `DIAG.BIN`, `SPLIT.DSK`.
 
