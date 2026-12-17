@@ -1,31 +1,17 @@
 *************************************************************
-* split-gfx-txt-demo: the demo program: 16-colour graphics above, 40/80-column text below,
+* split-gfx-txt-demo: the demo program: 16-colour graphics above, 80-column text below,
 * using lib/split.asm and lib/text.asm.
 * Copyright (c) 2026 Daniel Spears. Licence: GPL-3.0-or-later
 *
-* Build settings (lwasm -D...): SS_SPLIT, SS_COLS (40/80), SS_TOFF,
-* SHARED (shared timer: a 4-line tick plays a tone through the DAC
-* and the status line shows the ticks in the last frame).
+* Build settings (lwasm -D...): SS_SPLIT, SS_TOFF; MEASURE, NOSPLIT,
+* NOSTAT and DIAG for testing (see README).
 *
-* Keys: CLEAR clears the console, SPACE (shared build) tone on/off;
-* letters, digits, ENTER and LEFT (backspace) type into the console.
+* Keys: CLEAR clears the console; letters, digits, ENTER and LEFT
+* (backspace) type into the console.
 *************************************************************
 
         ifndef  SS_SPLIT
 SS_SPLIT equ    128
-        endc
-        ifndef  SS_COLS
-SS_COLS equ     80
-        endc
-        ifdef   SHARED
-        ifndef  SS_TICK
-SS_TICK equ     4               a tick every 4 lines (GIME87: about 3,930 a second)
-        endc
-        ifdef   HOOKNOP
-SS_HOOK equ     hnop            measuring: an empty hook
-        else
-SS_HOOK equ     tone
-        endc
         endc
 
 SCRBLK  equ     $30             physical 8K blocks $30-$33 = $60000-$67FFF
@@ -40,13 +26,11 @@ CONA    equ     $08             console: white (palette 9) on black (0)
         org     $0E00
 start   orcc    #$50
         lds     #$0E00
-        lda     #$34            PIA0 interrupts off (they share /IRQ), DAC selected
+        lda     #$34            PIA0 interrupts off (they share /IRQ)
         sta     $FF01
         sta     $FF03
         lda     $FF00
         lda     $FF02
-        lda     #$3C            PIA1: sound on
-        sta     $FF23
         ldx     #$FFA0          MMU task 0: $38,$39, screen $30-$33, $3E,$3F
         ldu     #mmutab
 mmu     lda     ,u+
@@ -69,14 +53,21 @@ pal     lda     ,u+
         ldd     #SCRBLK*$400    screen start (physical / 8)
         std     $FF9D
 
+        lbsr    mkband
         lbsr    drawbg
         lda     #$6C            INIT0: native, MMU, GIME IRQ, vectors in RAM
         lbsr    SsInit          (adds FIRQ, measures the timer)
+        ifdef   DIAG
+        lbsr    dgrun
+        endc
         lda     #CONA
         lbsr    TxAttr
         lbsr    newcon
         ldx     #hello
         lbsr    TxPuts
+        ifdef   DIAG
+        lbsr    dgshow
+        endc
         lda     #2
         sta     bx
         sta     by
@@ -98,12 +89,15 @@ main    lda     ss_frame+1
 wfr     leax    1,x             idle passes: 13 cycles each
         cmpa    ss_frame+1
         beq     wfr
-        ldb     ilog            log 64 frames at ilogb
-        cmpb    #64
+        ldb     ilog            log 128 frames at ilogb
+        cmpb    #128
         bhs     ilx
+        clra
         lslb
+        rola
         ldu     #ilogb
-        stx     b,u
+        leau    d,u
+        stx     ,u
         inc     ilog
 ilx
         else
@@ -111,9 +105,9 @@ wfr     cmpa    ss_frame+1      once a frame
         beq     wfr
         endc
         lbsr    ball
-        ifndef  MEASURE
-        lbsr    status          (left out when measuring: keeps the loop
-        endc                    well inside a frame)
+        ifndef  NOSTAT
+        lbsr    status          (-DNOSTAT leaves it out, for measuring)
+        endc
         lbsr    kbd
         bra     main
 
@@ -125,13 +119,17 @@ newcon  lda     #1
         ldx     #SS_TXT         row 0 all status colour
         ldd     #$2000+STATR
 nc1     std     ,x++
-        cmpx    #SS_TXT+SS_COLS*2
+        cmpx    #SS_TXT+160
         bne     nc1
-        lbra    TxCurOn
+        lbsr    TxCurOn
+        lbra    stfull
 
 *************************************************************
 * status line (row 0), redrawn every frame
 *************************************************************
+* status line: stfull draws all of it (after a clear), status only the
+* numbers that change, from column stcol (cheap enough for every frame)
+stfull  clr     stcol
 status  lbsr    TxCurOff
         lda     tx_row          keep the console's cursor
         ldb     tx_col
@@ -142,8 +140,9 @@ status  lbsr    TxCurOff
         lda     #STATR
         lbsr    TxAttr
         clra
-        clrb
-        lbsr    TxAt
+        ldb     stcol
+        bne     sts3
+        lbsr    TxAt            the labels, once
         ldx     #sttxt
         lbsr    TxPuts
         ldx     #sttm
@@ -151,18 +150,12 @@ status  lbsr    TxCurOff
         beq     sts2
         ldx     #sttm6
 sts2    lbsr    TxPuts
+        ldb     tx_col
+        stb     stcol
+        clra
+sts3    lbsr    TxAt
         ldd     ss_frame
         lbsr    TxHex4
-        ifdef   SHARED
-        ldx     #sttk
-        lbsr    TxPuts
-        clra
-        ldb     tpf
-        lbsr    TxDec           ticks in the last whole frame
-        lda     #$20
-        lbsr    TxPutc
-        lbsr    TxPutc
-        endc
         lda     #CONA
         lbsr    TxAttr
         puls    a
@@ -172,37 +165,6 @@ sts2    lbsr    TxPuts
         stb     tx_col
         lbra    TxCurOn
 
-*************************************************************
-* shared build: the tick hook (A, B free; keep the rest)
-*************************************************************
-        ifdef   SHARED
-tone    lda     ss_frame+1      count the ticks in each frame
-        cmpa    tframe
-        beq     tn1
-        sta     tframe
-        lda     tcnt
-        sta     tpf             the frame just ended
-        clr     tcnt
-tn1     inc     tcnt
-        tst     toneon
-        beq     tn9
-        dec     tonec           every 4 ticks (16 lines) flip the DAC:
-        bne     tn9             about 491 Hz on the GIME87
-        lda     #4
-        sta     tonec
-        lda     dacv
-        eora    #$40
-        sta     dacv
-        sta     $FF20
-tn9     rts
-hnop    rts
-tframe  fcb     0
-tcnt    fcb     0
-tpf     fcb     0
-toneon  fcb     1
-tonec   fcb     4
-dacv    fcb     $A0
-        endc
 
 *************************************************************
 * graphics: 16 bands, white marker on the last line, a ball
@@ -219,24 +181,37 @@ dbx     sta     ,x+
         bne     dbl
         rts
 
-* bandb: A = colour byte for graphics line B (B kept)
-bandb   cmpb    #SS_SPLIT-1
-        bne     bb0
-        lda     #$99            white marker
-        rts
-bb0     pshs    b
-        lda     #SS_SPLIT/16
-        sta     tmp
-        clra
-bb1     subb    tmp
-        bcs     bb2
+* bandb: A = colour byte for graphics line B (B, X kept): a table, so
+* the cost doesn't depend on the line (it did, and slowed the ball)
+bandb   pshs    x
+        ldx     #bandtab
+        abx
+        lda     ,x
+        puls    x,pc
+
+* mkband: bandtab[line] = band colour byte; the last line white
+mkband  ldx     #bandtab
+        clra                    band
+        clrb                    lines left in the band
+mkb1    tstb
+        bne     mkb2
+        ldb     #SS_SPLIT/16    next band
         inca
-        bra     bb1
-bb2     anda    #15
+mkb2    pshs    a
+        deca
+        anda    #15
+        pshs    b
         ldb     #$11
         mul
-        tfr     b,a
-        puls    b,pc
+        stb     ,x+
+        puls    b
+        puls    a
+        decb
+        cmpx    #bandtab+SS_SPLIT
+        bne     mkb1
+        lda     #$99
+        sta     bandtab+SS_SPLIT-1
+        rts
 
 ball    lda     by              erase: each line back to its band
         ldb     #160
@@ -361,13 +336,6 @@ keyhit  cmpa    #6*8+1          CLEAR
         lda     #8
         lbra    TxPutc
 kh1
-        ifdef   SHARED
-        cmpa    #3*8+7          SPACE: tone on/off
-        bne     kh4
-        com     toneon
-        rts
-kh4
-        endc
         ldx     #keymap
         ldb     keys+7          SHIFT (row 6, column 7)
         andb    #$40
@@ -398,23 +366,14 @@ keyshf  fcc     "@abcdefg"
         fcb     '0,'!,'",'#,'$,'%,'&,$27
         fcc     "()*+<=>?"
         fcb     13,0,0,0,0,0,0,0
-        ifeq    SS_COLS-80
 sttxt   fcc     " split-gfx-txt-demo  320x"
         fcb     '0+SS_SPLIT/100,'0+(SS_SPLIT/10)%10,'0+SS_SPLIT%10
         fcc     "x16 + 80 col  CLEAR clears "
         fcb     0
-        else
-sttxt   fcc     " SPLIT 40 col "
-        fcb     0
-        endc
 sttm    fcc     " T87 "
         fcb     0
 sttm6   fcc     " T86 "
         fcb     0
-        ifdef   SHARED
-sttk    fcc     " t"
-        fcb     0
-        endc
 hello   fcc     "Graphics above, text below."
         fcb     13
         fcc     "Type. LEFT deletes, CLEAR clears."
@@ -428,12 +387,17 @@ tmp     rmb     2
 keys    rmb     8
 okeys   rmb     8
 krow    rmb     1
+stcol   fcb     0
+bandtab rmb     SS_SPLIT
         ifdef   MEASURE
 ilog    fcb     0
-ilogb   rmb     128
+ilogb   rmb     256
         endc
 
         include "sprite.inc"
+        ifdef   DIAG
+        include "diag.asm"
+        endc
         include "../lib/split.asm"
         include "../lib/text.asm"
 

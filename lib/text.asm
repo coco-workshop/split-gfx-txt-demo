@@ -10,8 +10,7 @@
 *             between two (set SS_NBUF equ 2); text goes to both
 *   SS_NBUF   1 or 2                                          [1]
 * The text area: SS_TROWS rows, numbered 0.. from the split down,
-* each 160 bytes in 80 columns and 80 in 40 (the GIME reads them
-* back to back). Reserve SS_TROWS*160 bytes.
+* each 160 bytes (80 columns). Reserve SS_TROWS*160 bytes.
 * last row is only partly shown; the default window leaves it out.
 *
 * Character cells are 2 bytes: character, attribute. Attribute:
@@ -262,8 +261,8 @@ txd_t   fdb     10000,1000,100,10,1
 *************************************************************
 * variables
 *************************************************************
-tx_cols fcb     SS_COLS
-tx_rowb fcb     SS_COLS*2
+tx_cols fcb     80
+tx_rowb fcb     160
 tx_row  fcb     0
 tx_col  fcb     0
 tx_attr fcb     $08             white (palette 9) on palette 0
