@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `bench/firqcost.asm`: how much CPU time is left under HBORD-every-line timing against the GIME timer, for the split
+  alone and with a sample every 2 or 4 lines. Results so far from XRoar, in [bench/README.md](bench/README.md).
+
 ## v0.2.1 (2026-12-17)
 
 - Docs: a 14-second video of the demo in XRoar ([docs/demo-xroar-gime87.mp4](docs/demo-xroar-gime87.mp4)), linked from the
